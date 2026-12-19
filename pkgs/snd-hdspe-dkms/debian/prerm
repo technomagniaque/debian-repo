@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+PKG_NAME="alsa-hdspe"
+PKG_VER="@UPSTREAM@"
+
+if [ "$1" = "remove" ] || [ "$1" = "upgrade" ]; then
+    # Le module peut déjà avoir été retiré de DKMS à la main : on ne
+    # retire que s'il est enregistré, sans masquer un vrai échec.
+    if dkms status -m "$PKG_NAME" -v "$PKG_VER" | grep -q "$PKG_NAME"; then
+        dkms remove -m "$PKG_NAME" -v "$PKG_VER" --all
+    fi
+fi

@@ -1,0 +1,82 @@
+name: Build
+
+# Construit les paquets de pkgs/ qui ont changé et publie le dépôt APT dans la
+# Release « repo ». Chaque jour à 18 h (heure de Toronto ; les horaires GitHub
+# sont en UTC : les deux cron tournent et la porte garde celui qui tombe à
+# 18 h ou 19 h, heure locale, hiver comme été), à chaque changement des
+# recettes, et à la demande. Même rythme que archlinux-repo.
+on:
+  schedule:
+    - cron: '0 22 * * *'
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Tout reconstruire, même ce qui n'a pas changé"
+        type: boolean
+        default: false
+      only:
+        description: "Seulement ces paquets (noms séparés par des espaces, vide = tous)"
+        type: string
+        default: ""
+  push:
+    branches: [main]
+    paths: ['pkgs/**', 'scripts/**', '.github/workflows/build.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-repo
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.hour.outputs.run }}
+    steps:
+      - id: hour
+        run: |
+          if [ "${{ github.event_name }}" != schedule ]; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+          fi
+          hour=$(TZ=America/Toronto date +%H)
+          echo "Toronto : ${hour} h"
+          if [ "${hour}" = 18 ] || [ "${hour}" = 19 ]; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+              echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 300
+    steps:
+      - name: Outils
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              git gh ca-certificates curl gnupg dpkg-dev apt-utils binutils xz-utils \
+              python3 python3-apt build-essential
+
+      - uses: actions/checkout@v4
+
+      - name: Tests des scripts
+        run: |
+          bash -n scripts/*.sh pkgs/*/recette.sh
+          python3 -m unittest discover -s scripts/tests -v
+
+      - name: Construire et publier
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.DEB_SIGNING_KEY }}
+          FORCE: ${{ inputs.force }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./scripts/build-repo.sh

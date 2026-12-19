@@ -1,0 +1,45 @@
+#!/bin/sh
+# Repris de snd-hdspe/.github/workflows/release-deb.yml : un échec de
+# compilation DKMS n'est pas caché. Échec pour le noyau EN COURS -> l'installation
+# échoue (sinon la carte RME cesserait de marcher sans message) ; échec pour un
+# autre noyau -> avertissement.
+set -e
+
+PKG_NAME="alsa-hdspe"
+PKG_VER="@UPSTREAM@"
+MODULES_DIR="${HDSPE_MODULES_DIR:-/lib/modules}"   # variable de test uniquement
+
+if [ "$1" = "configure" ]; then
+    # Ancienne installation manuelle (version 0.0) remplacée par ce paquet.
+    if dkms status -m "$PKG_NAME" -v "0.0" | grep -q "$PKG_NAME"; then
+        dkms remove -m "$PKG_NAME" -v "0.0" --all
+    fi
+    if [ -L "/usr/src/${PKG_NAME}-0.0" ]; then
+        rm -f "/usr/src/${PKG_NAME}-0.0"
+    fi
+
+    if ! dkms status -m "$PKG_NAME" -v "$PKG_VER" | grep -q "$PKG_NAME"; then
+        dkms add -m "$PKG_NAME" -v "$PKG_VER"
+    fi
+
+    running="$(uname -r)"
+    echecs=""
+    for build in "$MODULES_DIR"/*/build; do
+        [ -d "$build" ] || continue
+        kver="$(basename "$(dirname "$build")")"
+        if ! dkms install -m "$PKG_NAME" -v "$PKG_VER" -k "$kver"; then
+            echo "snd-hdspe : ÉCHEC de compilation DKMS pour le noyau $kver (voir /var/lib/dkms/$PKG_NAME/$PKG_VER/build/make.log)" >&2
+            echecs="$echecs $kver"
+        fi
+    done
+    depmod -a
+
+    case " $echecs " in
+        *" $running "*)
+            echo "snd-hdspe : le module n'a pas pu être compilé pour le noyau en cours ($running) : installation refusée." >&2
+            exit 1 ;;
+    esac
+    if [ -n "$echecs" ]; then
+        echo "snd-hdspe : AVERTISSEMENT, module absent pour :$echecs" >&2
+    fi
+fi
