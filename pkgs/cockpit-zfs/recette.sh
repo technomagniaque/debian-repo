@@ -1,5 +1,5 @@
 # Module ZFS pour Cockpit (fork 45Drives), branche feat/permissions-avancees.
-# Étapes reprises de la construction réussie du 2026-12-01 (file Docker du Z640,
+# Étapes reprises du Makefile de 45Drives et de la construction du 2026-12-01 (Z640,
 # tâche zfs-deb-225500) ; dépendances : manifest.json, dependencies.debian_trixie.
 DEPOT=technomagniaque/cockpit-zfs
 BRANCHE=feat/permissions-avancees
@@ -18,17 +18,21 @@ version_amont() { valeur_json manifest.json version; }
 
 construire() {
     preparer_node 22
-    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    # Yarn déclaré par le projet (packageManager, yarn@4.17.0) par corepack, et
+    # installation immuable : yarn.lock doit correspondre exactement. bootstrap.sh
+    # de 45Drives installe au contraire la dernière Yarn (« set version stable »),
+    # qui réécrit yarn.lock : refusé sur GitHub Actions (CI=true), et non
+    # reproductible.
+    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 YARN_NODE_LINKER=node-modules YARN_ENABLE_SCRIPTS=true
     corepack enable
+    yarn --version
+    # comme la cible houston-common du Makefile : le sous-module ne déclare pas
+    # son propre gestionnaire
     local f
-    for f in package.json houston-common/package.json houston-common/houston-common-*/package.json; do
+    for f in houston-common/package.json houston-common/houston-common-*/package.json; do
         if [ -f "${f}" ]; then jq --tab 'del(.packageManager)' "${f}" | sponge "${f}"; fi
     done
-    rm -rf .yarnrc.yml .yarn
-    yarn set version stable
-    yarn config set nodeLinker node-modules
-    yarn config set enableScripts true
-    yarn install
+    yarn install --immutable
     make -C houston-common
     yarn --cwd zfs run build
 }
