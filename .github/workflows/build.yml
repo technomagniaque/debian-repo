@@ -64,7 +64,7 @@ jobs:
               git gh ca-certificates curl gnupg dpkg-dev apt-utils binutils xz-utils \
               python3 python3-apt build-essential
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Tests des scripts
         run: |
