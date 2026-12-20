@@ -25,6 +25,8 @@ Le dépôt jumeau pour Arch Linux et CachyOS est
 | cockpit-rclone | technomagniaque/cockpit-rclone | main |
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
+| cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
+| cockpit-openscap | technomagniaque/cockpit-openscap (fork de DriverXavGeForce) | main |
 | snd-hdspe-dkms | technomagniaque/snd-hdspe | main |
 | hdspeconf | technomagniaque/hdspeconf | main |
 | dsone | technomagniaque/dsone | master |
@@ -32,7 +34,9 @@ Le dépôt jumeau pour Arch Linux et CachyOS est
 | numa-place-common, pve-numa-place, kvm-numa-place, xen-numa-place | technomagniaque/numa-load-balencer | main |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
-`numa-place` n'existe que pour Debian (il est fait pour Proxmox).
+`numa-place` (fait pour Proxmox) et `cockpit-openscap` n'existent que pour Debian.
+Les forks sans modification sont synchronisés avec leur dépôt d'origine avant
+d'être ajoutés.
 
 ## Utilisation
 

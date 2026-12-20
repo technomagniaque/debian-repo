@@ -17,14 +17,19 @@
 #   SOUS_MODULES  oui pour initialiser les sous-modules Git
 #   LICENCE       fichier de licence de la source (défaut LICENSE), copié en
 #                 /usr/share/doc/<paquet>/copyright s'il existe
+#   SCRIPTS_SOURCE dossier de la source qui contient les scripts du mainteneur
+#                 (ex. packaging/debian-trixie) : repris à chaque construction,
+#                 la ligne « #DEBHELPER# » retirée (pas de debhelper ici)
 # et les fonctions :
+#   preparer_source après le clone, avant les sous-modules (ex. corriger l'adresse
+#                  d'un sous-module relatif qui n'existe pas dans le fork)
 #   version_amont  version de base (défaut : dernière étiquette Git, sinon 0)
 #   construire     compile, dans la source (facultatif)
 #   installer      copie les fichiers dans $DEST                (paquet simple)
 #   fabriquer      ou bien : dépose elle-même des .deb dans $1, à la version
 #                  $VERSION (plusieurs paquets, ou .deb fait par un outil tiers)
 # Scripts du mainteneur facultatifs : pkgs/<nom>/debian/{preinst,postinst,prerm,postrm},
-# où @VERSION@ et @UPSTREAM@ sont remplacés.
+# où @VERSION@ et @UPSTREAM@ sont remplacés ; ils passent avant ceux de SCRIPTS_SOURCE.
 #
 # Version : <base>.r<nombre de commits>.g<commit court>-1, sans « + » ni « ~ »
 # (GitHub renomme ces caractères dans les noms des fichiers d'une Release).
@@ -48,6 +53,7 @@ DEPENDS= RECOMMENDS= SUGGESTS= CONFLICTS= PROVIDES= REPLACES= BREAKS=
 BUILD_DEPS=
 SOUS_MODULES=non
 LICENCE=LICENSE
+SCRIPTS_SOURCE=
 MAINTAINER="technomagniaque <technomagniaque@users.noreply.github.com>"
 DEPOT= BRANCHE= DESCRIPTION=
 # shellcheck source=/dev/null
@@ -68,6 +74,9 @@ DEST=${TRAVAIL}/racine
 git clone --quiet --filter=blob:none --branch "${BRANCHE}" "https://github.com/${DEPOT}.git" "${SRC}"
 cd "${SRC}"
 git checkout --quiet --detach "${SHA}"
+if declare -F preparer_source >/dev/null; then
+    preparer_source
+fi
 if [ "${SOUS_MODULES}" = oui ]; then
     git submodule update --quiet --init --recursive
 fi
@@ -108,6 +117,9 @@ else
         if [ -f "${RECETTE_DIR}/debian/${script}" ]; then
             sed -e "s/@VERSION@/${VERSION}/g" -e "s/@UPSTREAM@/${UPSTREAM}/g" \
                 "${RECETTE_DIR}/debian/${script}" > "${DEST}/DEBIAN/${script}"
+            chmod 0755 "${DEST}/DEBIAN/${script}"
+        elif [ -n "${SCRIPTS_SOURCE}" ] && [ -f "${SRC}/${SCRIPTS_SOURCE}/${script}" ]; then
+            grep -v '^#DEBHELPER#$' "${SRC}/${SCRIPTS_SOURCE}/${script}" > "${DEST}/DEBIAN/${script}"
             chmod 0755 "${DEST}/DEBIAN/${script}"
         fi
     done
