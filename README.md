@@ -35,7 +35,7 @@ Le dépôt jumeau pour Arch Linux et CachyOS est
 | rclone | technomagniaque/rclone (fork de rclone/rclone) | dernière étiquette `vX.Y.Z` |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
-`numa-place` (fait pour Proxmox) et `cockpit-openscap` n'existent que pour Debian.
+`numa-place` (fait pour Proxmox), `cockpit-openscap` et `rclone` (Arch fournit déjà la version officielle à jour) n'existent que pour Debian.
 Les forks sans modification sont synchronisés avec leur dépôt d'origine avant
 d'être ajoutés.
 `rclone` suit les versions publiées (étiquettes) et non la branche de
