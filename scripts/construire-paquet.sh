@@ -14,6 +14,11 @@
 #   ARCH          all ou amd64 (défaut all)
 #   SECTION, DEPENDS, RECOMMENDS, SUGGESTS, CONFLICTS, PROVIDES, REPLACES, BREAKS
 #   BUILD_DEPS    paquets Debian nécessaires à la construction
+#   ETIQUETTES    expression régulière (grep -E) des étiquettes Git de version :
+#                 si elle est définie, on construit la plus haute étiquette qui
+#                 lui correspond (versions publiées) au lieu de la tête de BRANCHE
+#   AMONT         propriétaire/nom du dépôt d'origine d'un fork : build-repo.sh
+#                 avertit si le fork a du retard sur lui
 #   SOUS_MODULES  oui pour initialiser les sous-modules Git
 #   LICENCE       fichier de licence de la source (défaut LICENSE), copié en
 #                 /usr/share/doc/<paquet>/copyright s'il existe
@@ -30,6 +35,9 @@
 #                  $VERSION (plusieurs paquets, ou .deb fait par un outil tiers)
 # Scripts du mainteneur facultatifs : pkgs/<nom>/debian/{preinst,postinst,prerm,postrm},
 # où @VERSION@ et @UPSTREAM@ sont remplacés ; ils passent avant ceux de SCRIPTS_SOURCE.
+#
+# Lancé avec REF=<étiquette> dans l'environnement quand la recette suit ETIQUETTES.
+# Chaque .deb produit contient DEBIAN/md5sums (contrôle par « dpkg --verify »).
 #
 # Version : <base>.r<nombre de commits>.g<commit court>-1, sans « + » ni « ~ »
 # (GitHub renomme ces caractères dans les noms des fichiers d'une Release).
@@ -71,7 +79,7 @@ fi
 
 SRC=${TRAVAIL}/src
 DEST=${TRAVAIL}/racine
-git clone --quiet --filter=blob:none --branch "${BRANCHE}" "https://github.com/${DEPOT}.git" "${SRC}"
+git clone --quiet --filter=blob:none --branch "${REF:-${BRANCHE}}" "https://github.com/${DEPOT}.git" "${SRC}"
 cd "${SRC}"
 git checkout --quiet --detach "${SHA}"
 if declare -F preparer_source >/dev/null; then
@@ -156,6 +164,7 @@ else
         echo "Homepage: https://github.com/${DEPOT}"
         echo "Description: ${DESCRIPTION}"
     } > "${DEST}/DEBIAN/control"
+    ecrire_md5sums "${DEST}"
 
     dpkg-deb -Zxz --root-owner-group --build "${DEST}" "${TRAVAIL}/debs/${PAQUET}_${VERSION}_${ARCH}.deb"
 fi
@@ -165,6 +174,9 @@ shopt -s nullglob
 debs=("${TRAVAIL}"/debs/*.deb)
 [ "${#debs[@]}" -gt 0 ] || { echo "aucun .deb produit" >&2; exit 1; }
 for deb in "${debs[@]}"; do
+    completer_md5sums "${deb}"
+    dpkg-deb --ctrl-tarfile "${deb}" | tar -t | grep -xE '(\./)?md5sums' >/dev/null \
+        || { echo "$(basename "${deb}") : pas de md5sums" >&2; exit 1; }
     dpkg-deb --info "${deb}"
     v=$(dpkg-deb --field "${deb}" Version)
     [ "${v}" = "${VERSION}" ] || { echo "$(basename "${deb}") : version ${v}, attendu ${VERSION}" >&2; exit 1; }

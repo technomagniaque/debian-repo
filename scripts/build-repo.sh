@@ -51,6 +51,27 @@ rm -f "${OUT}/Packages" "${OUT}/state.txt"
     --pattern Packages --pattern state.txt || true
 touch "${OUT}/state.txt"
 
+# Plus haute étiquette (ordre de dpkg, sans le « v ») du dépôt $1 qui correspond
+# à l'expression grep -E $2.
+derniere_etiquette() {
+    git ls-remote --tags --refs "https://github.com/$1.git" | sed 's|.*refs/tags/||' |
+        grep -E -- "$2" | python3 -c '
+import sys, apt_pkg
+apt_pkg.init_system()
+from functools import cmp_to_key
+t = [l.strip() for l in sys.stdin if l.strip()]
+c = lambda a, b: apt_pkg.version_compare(a.lstrip("v"), b.lstrip("v"))
+print(sorted(t, key=cmp_to_key(c))[-1] if t else "")'
+}
+
+# Commit désigné par l'étiquette $2 du dépôt $1 (étiquette annotée déréférencée).
+commit_etiquette() {
+    local lignes
+    lignes=$(git ls-remote --tags "https://github.com/$1.git" "refs/tags/$2" "refs/tags/$2^{}")
+    printf '%s\n' "${lignes}" | awk '/\^\{\}$/ { print $1; trouve = 1; exit } END { if (!trouve) exit 1 }' ||
+        printf '%s\n' "${lignes}" | awk 'NR == 1 { print $1 }'
+}
+
 # --- construire ce qui a changé
 built=()
 failed=()
@@ -60,10 +81,36 @@ for dir in "${ROOT}"/pkgs/*/; do
         continue
     fi
 
-    read -r depot branche < <(bash -c 'source "$1/recette.sh"; echo "${DEPOT} ${BRANCHE}"' _ "${dir}")
-    sha=$(git ls-remote "https://github.com/${depot}.git" "refs/heads/${branche}" | cut -f1)
+    mapfile -t champs < <(bash -c 'source "$1/recette.sh"; printf "%s\n" "${DEPOT}" "${BRANCHE}" "${ETIQUETTES:-}" "${AMONT:-}"' _ "${dir}")
+    depot=${champs[0]} branche=${champs[1]} etiquettes=${champs[2]} amont=${champs[3]}
+    ref=
+    if [ -n "${etiquettes}" ]; then
+        # versions publiées : la plus haute étiquette qui correspond
+        ref=$(derniere_etiquette "${depot}" "${etiquettes}")
+        if [ -z "${ref}" ]; then
+            echo "::error::${name} : aucune étiquette « ${etiquettes} » dans ${depot}"
+            failed+=("${name}")
+            continue
+        fi
+        sha=$(commit_etiquette "${depot}" "${ref}")
+        if [ -n "${amont}" ]; then
+            ref_amont=$(derniere_etiquette "${amont}" "${etiquettes}")
+            if [ -n "${ref_amont}" ] && [ "${ref_amont}" != "${ref}" ]; then
+                echo "::warning::${name} : le fork ${depot} est à ${ref}, l'origine ${amont} à ${ref_amont} (synchroniser le fork)"
+            fi
+        fi
+        branche=${ref}
+    else
+        sha=$(git ls-remote "https://github.com/${depot}.git" "refs/heads/${branche}" | cut -f1)
+        if [ -n "${amont}" ]; then
+            sha_amont=$(git ls-remote "https://github.com/${amont}.git" "refs/heads/${branche}" | cut -f1)
+            if [ -n "${sha_amont}" ] && [ "${sha_amont}" != "${sha}" ]; then
+                echo "::warning::${name} : ${depot} ${branche} (${sha:0:7}) diffère de ${amont} (${sha_amont:0:7}) (synchroniser le fork)"
+            fi
+        fi
+    fi
     if [ -z "${sha}" ]; then
-        echo "::error::${name} : branche ${branche} introuvable dans ${depot}"
+        echo "::error::${name} : ${branche} introuvable dans ${depot}"
         failed+=("${name}")
         continue
     fi
@@ -75,7 +122,7 @@ for dir in "${ROOT}"/pkgs/*/; do
     fi
 
     echo "::group::${name} (${branche} ${sha:0:7})"
-    if bash "${ROOT}/scripts/construire-paquet.sh" "${dir}" "${sha}" "${NEUFS}"; then
+    if REF=${ref} bash "${ROOT}/scripts/construire-paquet.sh" "${dir}" "${sha}" "${NEUFS}"; then
         awk -v n="${name}" '$1 != n' "${OUT}/state.txt" > "${OUT}/state.new"
         echo "${name} ${sha} ${recipe}" >> "${OUT}/state.new"
         mv "${OUT}/state.new" "${OUT}/state.txt"

@@ -32,11 +32,16 @@ Le dépôt jumeau pour Arch Linux et CachyOS est
 | dsone | technomagniaque/dsone | master |
 | mygdoc | technomagniaque/mygdoc | main |
 | numa-place-common, pve-numa-place, kvm-numa-place, xen-numa-place | technomagniaque/numa-load-balencer | main |
+| rclone | technomagniaque/rclone (fork de rclone/rclone) | dernière étiquette `vX.Y.Z` |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
 `numa-place` (fait pour Proxmox) et `cockpit-openscap` n'existent que pour Debian.
 Les forks sans modification sont synchronisés avec leur dépôt d'origine avant
 d'être ajoutés.
+`rclone` suit les versions publiées (étiquettes) et non la branche de
+développement ; il remplace le `rclone` de Debian 13 (1.60.1), compilé comme
+les binaires officiels (sans cgo). La construction avertit quand le fork a du
+retard sur rclone/rclone (variable `AMONT` de la recette).
 
 ## Utilisation
 
@@ -67,6 +72,9 @@ d'être ajoutés.
 `1.0.6.r157.gbfcbe7d-1`. La base vient de la source (manifeste, étiquette ou
 journal des changements, selon la recette). Pas de `+` ni de `~` : GitHub
 renomme ces caractères dans les fichiers d'une Release.
+
+Chaque `.deb` contient `DEBIAN/md5sums` (ajouté aussi aux paquets faits par un
+outil tiers) : `dpkg --verify <paquet>` contrôle les fichiers installés.
 
 ## Ajouter un paquet
 
